@@ -23,15 +23,20 @@ const { pipeline } = require('node:stream/promises');
 /* ------------------------------------------------ 云托管：HOST 自动切换 */
 // 本地习惯不变：什么都不设 → 127.0.0.1。
 // 平台注入任一云环境变量且没显式设 HOST → 自动监听 0.0.0.0（云平台的反向代理必须能打到进程）。
+// Hugging Face Spaces（Docker SDK）额外要求：容器必须监听 7860，平台只注入 SPACE_ID / SPACE_HOST。
 const HOST_RAW = process.env.HOST == null ? '' : String(process.env.HOST).trim();
-const PLATFORM_MARKERS = ['RENDER', 'FLY_APP_NAME', 'RAILWAY_ENVIRONMENT', 'DYNO', 'PORT'];
+const PORT_RAW = process.env.PORT == null ? '' : String(process.env.PORT).trim();
+const SPACE_ID_RAW = process.env.SPACE_ID == null ? '' : String(process.env.SPACE_ID).trim();
+const ON_SPACE = SPACE_ID_RAW !== '';
+const PLATFORM_MARKERS = ['SPACE_ID', 'RENDER', 'FLY_APP_NAME', 'RAILWAY_ENVIRONMENT', 'DYNO', 'PORT'];
 const PLATFORM_FLAGS = PLATFORM_MARKERS.filter((k) => {
   const v = process.env[k];
   return v != null && String(v).trim() !== '';
 });
 const ON_CLOUD = PLATFORM_FLAGS.length > 0;
 const HOST = HOST_RAW || (ON_CLOUD ? '0.0.0.0' : '127.0.0.1');
-const PORT = Number(process.env.PORT || 8080);
+// 端口优先级：显式 PORT > HF Space 的 7860 > 本地 8080
+const PORT = PORT_RAW ? Number(PORT_RAW) : (ON_SPACE ? 7860 : 8080);
 
 const SERVER_DIR = __dirname;
 const PROJECT_DIR = path.resolve(SERVER_DIR, '..');

@@ -1,4 +1,14 @@
-﻿# 音乐解锁 · 多音源聚合网页
+---
+title: 音乐解锁网页
+emoji: 🎵
+colorFrom: indigo
+colorTo: purple
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
+# 音乐解锁 · 多音源聚合网页
 
 本地跑的一个单页音乐播放器：Node 内置 `node:http` 起服务，前端零外链、内联 CSS/JS，完全离线渲染。
 音源（网易云 / QQ音乐）由 `server/sources/*.js` 两个适配模块提供，网页只认模块契约，模块没到位也能正常打开。
