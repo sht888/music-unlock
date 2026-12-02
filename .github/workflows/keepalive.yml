@@ -1,0 +1,51 @@
+name: Keepalive（给 Render 免费实例续命）
+
+# Render 免费 web service 大约 15 分钟没有入站请求就会休眠，下一次访问要等 20~40 秒冷启动。
+# 这个定时任务每 10 分钟打一次 /healthz，把实例从"睡着"拉回"醒着"。
+#
+# 说明（不要当成 SLA）：
+#   - GitHub Actions 的 schedule 本身会被排队，高峰时可能延迟十几分钟甚至跳过，只能降低休眠概率；
+#   - 每次 ping 都会消耗免费实例的 750 小时/月额度里的时间（本意就是让它别睡，代价如此）；
+#   - 仓库变量 vars.API_BASE_URL 没配就直接跳过，不会报红。
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    name: ping /healthz
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 请求 /healthz
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+        run: |
+          set -uo pipefail
+          BASE="${API_BASE_URL:-}"
+          BASE="${BASE%/}"
+          if [ -z "$BASE" ]; then
+            echo "未配置 API_BASE_URL，跳过"
+            exit 0
+          fi
+          echo "目标：$BASE/healthz"
+          for i in 1 2 3; do
+            if out=$(curl -fsS -m 20 "$BASE/healthz"); then
+              echo "$out"
+              echo "keepalive OK（第 $i 次尝试）"
+              exit 0
+            fi
+            echo "第 $i 次失败，10s 后重试…"
+            sleep 10
+          done
+          echo "三次都失败：实例可能在冷启动、域名写错或额度用尽。这里不判失败，避免刷爆 Actions 分钟数。"
+          exit 0

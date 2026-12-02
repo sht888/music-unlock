@@ -1,0 +1,19 @@
+# 依赖与本地环境
+node_modules/
+.env
+.env.*
+*.log
+
+# 本地探针产物与证据目录（体积大、内容随环境变，不进仓库）
+evidence/
+probe/
+
+# 系统垃圾
+.DS_Store
+Thumbs.db
+
+# 本地临时目录 / Pages 构建产物
+_tmp_deploy/
+dist/
+
+# 注意：scripts/*.mjs 与 scripts/notes-*.md 必须保留（手动跑的真实曲目测试与调研笔记）

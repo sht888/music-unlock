@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: 语法检查 + 接口冒烟（不外网）
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 拉代码
+        uses: actions/checkout@v4
+
+      - name: 装 Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: node --check 遍历 server/**/*.js
+        run: |
+          set -euo pipefail
+          count=0
+          while IFS= read -r f; do
+            echo "== node --check $f"
+            node --check "$f"
+            count=$((count + 1))
+          done < <(find server -type f -name '*.js' | sort)
+          echo "语法检查通过：$count 个文件"
+
+      - name: 启动服务并断言各端点
+        run: |
+          set -euo pipefail
+
+          HOST=127.0.0.1 PORT=8090 LOG_REQUESTS=1 node server/app.js > server.log 2>&1 &
+          echo $! > server.pid
+          echo "服务 PID=$(cat server.pid)"
+
+          # 轮询 /healthz 直到起来（最多 20s）
+          ok=0
+          for i in $(seq 1 40); do
+            if curl -fsS -m 2 "http://127.0.0.1:8090/healthz" -o healthz.json; then ok=1; break; fi
+            sleep 0.5
+          done
+          if [ "$ok" != "1" ]; then
+            echo "::error::服务 20s 内没有通过 /healthz"
+            cat server.log || true
+            exit 1
+          fi
+          echo "--- /healthz ---"
+          cat healthz.json
+
+          # /healthz 200 且 JSON 里 ok / uptime / sources / version 齐活
+          code=$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:8090/healthz")
+          [ "$code" = "200" ] || { echo "::error::/healthz 期望 200，实得 $code"; exit 1; }
+          grep -q '"ok": *true' healthz.json
+          grep -q '"uptime"' healthz.json
+          grep -q '"sources"' healthz.json
+          grep -q '"version"' healthz.json
+          echo "PASS /healthz"
+
+          # / 200 且页面里有 <audio>
+          code=$(curl -sS -o index.html -w '%{http_code}' "http://127.0.0.1:8090/")
+          [ "$code" = "200" ] || { echo "::error::/ 期望 200，实得 $code"; exit 1; }
+          grep -q '<audio' index.html
+          echo "PASS / 含 <audio>"
+
+          # /api/sources 200 且是数组
+          code=$(curl -sS -o sources.json -w '%{http_code}' "http://127.0.0.1:8090/api/sources")
+          [ "$code" = "200" ] || { echo "::error::/api/sources 期望 200，实得 $code"; exit 1; }
+          grep -q '"code"' sources.json
+          echo "PASS /api/sources"
+
+          # 静态资源不存在 → 404
+          code=$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:8090/nope.js")
+          [ "$code" = "404" ] || { echo "::error::/nope.js 期望 404，实得 $code"; exit 1; }
+          echo "PASS /nope.js 404"
+
+          # 缺 kw → 400
+          code=$(curl -sS -o search.json -w '%{http_code}' "http://127.0.0.1:8090/api/search")
+          [ "$code" = "400" ] || { echo "::error::/api/search 缺 kw 期望 400，实得 $code"; exit 1; }
+          grep -q '"ok": *false' search.json
+          echo "PASS /api/search 缺 kw 400"
+
+          # CORS 预检（Pages 前端跨域必用）
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: https://example.github.io' -H 'Access-Control-Request-Method: GET' "http://127.0.0.1:8090/api/search")
+          [ "$code" = "204" ] || { echo "::error::OPTIONS 预检期望 204，实得 $code"; exit 1; }
+          echo "PASS OPTIONS 预检 204"
+
+          echo "--- git rev-parse HEAD ---"
+          git rev-parse HEAD
+
+      - name: 收尾（关掉后台服务 + 打印日志）
+        if: always()
+        run: |
+          if [ -f server.pid ]; then
+            kill "$(cat server.pid)" 2>/dev/null || true
+            sleep 1
+            kill -9 "$(cat server.pid)" 2>/dev/null || true
+          fi
+          echo "--- server.log ---"
+          cat server.log 2>/dev/null || true

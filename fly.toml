@@ -1,0 +1,31 @@
+# Fly.io 部署配置 —— 先把 app 名换成你自己的（fly launch --copy-config 会帮你填）
+app = "[REPLACE_APP_NAME]"
+primary_region = "hkg"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  HOST = "0.0.0.0"
+  PORT = "8080"
+  NODE_ENV = "production"
+  RESOLVE_TIMEOUT_MS = "45000"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # 免费实例会缩到 0；这里保底留 1 台，避免每次首访都要等冷启动
+  min_machines_running = 1
+  auto_stop_machines = false
+  auto_start_machines = true
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+    method = "GET"
+    path = "/healthz"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

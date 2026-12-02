@@ -1,0 +1,23 @@
+# Render Blueprint —— 连上仓库后 Render 会自动读这个文件建服务
+# 用法：Render Dashboard → New → Blueprint → 选仓库 → Apply
+services:
+  - type: web
+    name: music-unlock
+    runtime: node
+    plan: free
+    region: singapore          # 离国内较近；改成 oregon/frankfurt 也行
+    branch: main
+    autoDeploy: true
+    # 零依赖项目，package.json 没有 dependencies → 默认的 npm install 是一次空跑，不用自定义 buildCommand
+    startCommand: node server/app.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      # 云上出网比本机慢，resolve 总时限放宽到 45s（默认 30s）
+      - key: RESOLVE_TIMEOUT_MS
+        value: "45000"

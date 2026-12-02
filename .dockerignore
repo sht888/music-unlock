@@ -1,0 +1,18 @@
+# 构建上下文只需要 package.json + server/ + public/，其余全部排除
+.git
+.gitignore
+.github
+node_modules
+npm-debug.log*
+*.log
+.env
+.env.*
+evidence
+probe
+scripts
+dist
+_tmp_deploy
+*.md
+启动音乐网页.cmd
+.DS_Store
+Thumbs.db
